@@ -9,28 +9,17 @@ import uuid
 
 import uvicorn
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from agent.agent import run_agent
+from agent.web_security import protect
 
 app = FastAPI(title="Local_LLM_Agent Coding Agent", version="1.1.0")
 
-# Default to localhost only. The agent can run shell commands, so a wide-open
-# CORS policy on a machine exposed to a network is a real risk. Override with
-# AGENT_CORS_ORIGINS="https://example.com,https://foo.com" if you know you need it.
-_origins = [o.strip() for o in os.getenv(
-    "AGENT_CORS_ORIGINS",
-    "http://localhost:8000,http://127.0.0.1:8000",
-).split(",") if o.strip()]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Localhost only by default. The agent can run shell commands, so requests from
+# other websites are refused, not just hidden by CORS. See agent/web_security.py.
+protect(app, default_origins="http://localhost:8000,http://127.0.0.1:8000")
 
 # Per-session in-memory chat history
 chat_sessions: dict[str, list[dict]] = {}

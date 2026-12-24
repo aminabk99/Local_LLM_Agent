@@ -96,7 +96,7 @@ AI_LLM/
 └── workspace/               # Sandboxed folder — agent reads/writes only here
 ```
 
-**Config via environment variables:** `AGENT_MODEL` (default `qwen2.5-coder:7b`), `AGENT_MAX_STEPS` (20), `AGENT_ALLOW_SHELL` (true), `AGENT_REQUIRE_APPROVAL` (false), `AGENT_REFLECT` (true), `AGENT_CORS_ORIGINS` (localhost only).
+**Config via environment variables:** `AGENT_MODEL` (default `qwen2.5-coder:7b`), `AGENT_MAX_STEPS` (20), `AGENT_ALLOW_SHELL` (true), `AGENT_REQUIRE_APPROVAL` (false), `AGENT_REFLECT` (true), `AGENT_CORS_ORIGINS` (localhost only), `AGENT_ALLOWED_HOSTS` (localhost only).
 
 ---
 
@@ -138,7 +138,7 @@ Sessions are multi-turn: prior turns are passed back into the agent as conversat
 
 - **File operations are jailed to `workspace/`** — paths are resolved and checked with `is_relative_to`, and traversal attempts (`../…`) raise a `ValueError`. This part is a real boundary and is covered by tests.
 - **Shell execution is best-effort, not a sandbox — stated honestly.** `run_command` uses a real shell, so a command like `cd .. && …` can technically reach outside `workspace/`. Mitigations: a denylist blocks obviously destructive commands (`rm -rf /`, fork bombs, `mkfs`, …), and shell can be turned off entirely with `AGENT_ALLOW_SHELL=false`. For untrusted input, disable shell or run the whole thing in a container.
-- **Web exposure is locked down by default.** CORS defaults to localhost only (`AGENT_CORS_ORIGINS`), and the server binds to `127.0.0.1`. Set `AGENT_REQUIRE_APPROVAL=true` to gate every write/run behind a manual `y/n` when running the CLI.
+- **Web exposure is locked down by default.** Both servers bind to `127.0.0.1` and refuse requests whose `Host` or `Origin` is not local, so another website cannot drive the agent (`AGENT_CORS_ORIGINS` and `AGENT_ALLOWED_HOSTS` change this). There is no login. Set `AGENT_REQUIRE_APPROVAL=true` to gate every write/run behind a manual `y/n` when running the CLI.
 - **No API keys, no cloud calls** — the model runs entirely on your machine.
 
 ---
@@ -276,7 +276,7 @@ uvicorn streaming.sse_server:app --host 127.0.0.1 --port 8001 --reload
 python -m streaming.sse_server client
 ```
 
-> **Security:** the streaming server has no login, accepts requests from any website, and always allows shell commands, even with `AGENT_ALLOW_SHELL=false`. Never expose it to a network, and stop it when you are not using it.
+> **Security:** the streaming server binds to `127.0.0.1`, refuses requests from other websites, and follows `AGENT_ALLOW_SHELL`. With `AGENT_REQUIRE_APPROVAL=true` it skips writes and commands, because it has no way to ask. It has no login, so do not expose it to a network.
 
 ### Text-only task
 

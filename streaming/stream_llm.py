@@ -94,8 +94,9 @@ async def stream_next_action(
                             break
 
                 try:
-                    async for event in asyncio.wait_for(_exhaust(_gen()), timeout=timeout_s):
-                        yield event
+                    async with asyncio.timeout(timeout_s):
+                        async for event in _gen():
+                            yield event
                 except asyncio.TimeoutError:
                     elapsed = (time.perf_counter() - t0) * 1000
                     yield {"type": "timeout", "elapsed_ms": round(elapsed, 1)}
@@ -110,7 +111,3 @@ async def stream_next_action(
         elapsed = (time.perf_counter() - t0) * 1000
         yield {"type": "error", "message": str(exc), "elapsed_ms": round(elapsed, 1)}
 
-
-async def _exhaust(gen):
-    async for item in gen:
-        yield item

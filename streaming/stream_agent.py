@@ -18,6 +18,7 @@ import asyncio
 import time
 from typing import AsyncIterator, Optional
 
+from agent.agent import _env_bool
 from agent.tools import Workspace, run_command
 from streaming.stream_llm import stream_next_action
 from streaming.config import AGENT_MODEL, MAX_STEPS, STEP_TIMEOUT_S
@@ -26,8 +27,9 @@ from streaming.config import AGENT_MODEL, MAX_STEPS, STEP_TIMEOUT_S
 async def run_streaming_agent(
     task: str,
     model: str = AGENT_MODEL,
-    workspace_dir: Optional[str] = None,
-    require_approval: bool = False,
+    workspace_dir: str = "workspace",
+    allow_shell: Optional[bool] = None,
+    require_approval: Optional[bool] = None,
 ) -> AsyncIterator[dict]:
     """
     Async generator yielding structured events for each stage of the agent loop.
@@ -43,7 +45,12 @@ async def run_streaming_agent(
       {"type": "finish",     "result": str, "total_steps": int, "total_ms": float}
       {"type": "error",      "message": str}
     """
-    ws = Workspace(base_dir=workspace_dir or ".")
+    if allow_shell is None:
+        allow_shell = _env_bool("AGENT_ALLOW_SHELL", True)
+    if require_approval is None:
+        require_approval = _env_bool("AGENT_REQUIRE_APPROVAL", False)
+
+    ws = Workspace(workspace_dir=workspace_dir)
     state: dict = {"task": task, "history": []}
     agent_t0 = time.perf_counter()
 
@@ -95,7 +102,12 @@ async def run_streaming_agent(
         yield {"type": "tool_start", "tool": action, "step": step}
 
         try:
-            if action == "list_files":
+            if action in ("write_file", "run") and require_approval:
+                # Nobody is at a terminal to answer y/n here, so refuse.
+                result_text = "Skipped: approval is required, which the streaming server cannot ask for."
+            elif action == "run" and not allow_shell:
+                result_text = "Blocked: shell execution is disabled."
+            elif action == "list_files":
                 res = ws.list_files()
                 result_text = res.output
             elif action == "read_file":
@@ -105,7 +117,7 @@ async def run_streaming_agent(
                 res = ws.write_text(action_dict.get("path", ""), action_dict.get("content", ""))
                 result_text = res.output
             elif action == "run":
-                res = run_command(action_dict.get("cmd", "echo 'no command'"))
+                res = run_command(action_dict.get("cmd", "echo 'no command'"), cwd=str(ws.root))
                 result_text = res.output
             else:
                 result_text = f"Unknown action: {action}"

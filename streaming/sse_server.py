@@ -2,7 +2,7 @@
 FastAPI SSE server for Local_LLM_Agent real-time streaming.
 
 Run:
-    uvicorn streaming.sse_server:app --host 0.0.0.0 --port 8001 --reload
+    uvicorn streaming.sse_server:app --host 127.0.0.1 --port 8001 --reload
 
 Endpoints
 ---------
@@ -53,10 +53,10 @@ import json
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from agent.web_security import protect
 from streaming.config import AGENT_MODEL
 
 app = FastAPI(
@@ -65,12 +65,7 @@ app = FastAPI(
     version="2.0.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+protect(app, default_origins="http://localhost:8001,http://127.0.0.1:8001")
 
 
 class RunRequest(BaseModel):
@@ -113,9 +108,8 @@ async def stream_run(req: RunRequest):
         _agent_sse_generator(req.task, req.model, req.image_b64),
         media_type="text/event-stream",
         headers={
-            "Cache-Control":               "no-cache",
-            "X-Accel-Buffering":           "no",
-            "Access-Control-Allow-Origin": "*",
+            "Cache-Control":     "no-cache",
+            "X-Accel-Buffering": "no",
         },
     )
 
@@ -159,4 +153,4 @@ if __name__ == "__main__":
         asyncio.run(_demo_client())
     else:
         import uvicorn
-        uvicorn.run("streaming.sse_server:app", host="0.0.0.0", port=8001, reload=True)
+        uvicorn.run("streaming.sse_server:app", host="127.0.0.1", port=8001, reload=True)
