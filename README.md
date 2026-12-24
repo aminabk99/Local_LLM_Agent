@@ -20,7 +20,7 @@ A Python coding agent powered by **Ollama + qwen2.5-coder:7b** that takes a task
 2. The agent enters a **JSON action loop** — each step the LLM returns one action as a JSON object
 3. The agent executes that action using one of four tools, appends the result to history, and loops
 4. After up to **20 steps** the agent calls `finish` and returns the final response
-5. All file operations are **sandboxed to the `workspace/` folder** — nothing outside can be touched
+5. The file tools are **limited to the `workspace/` folder**. Shell commands are not sandboxed (see [Security](#security))
 
 **Tools available:** 📁 `list_files` · 📖 `read_file` · ✏️ `write_file` · ⚙️ `run_command`
 
@@ -270,11 +270,13 @@ POST /stream/run (image)  — llava extracts errors from screenshot → injects 
 pip install httpx uvicorn fastapi
 
 # Start the streaming server (separate from the CLI agent)
-uvicorn streaming.sse_server:app --host 0.0.0.0 --port 8001 --reload
+uvicorn streaming.sse_server:app --host 127.0.0.1 --port 8001 --reload
 
 # Demo client (in another terminal)
 python -m streaming.sse_server client
 ```
+
+> **Security:** the streaming server has no login, accepts requests from any website, and always allows shell commands, even with `AGENT_ALLOW_SHELL=false`. Never expose it to a network, and stop it when you are not using it.
 
 ### Text-only task
 
